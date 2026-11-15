@@ -1,0 +1,99 @@
+"""Configuration management for reverse-api."""
+
+import copy
+import json
+from pathlib import Path
+from typing import Any
+
+DEFAULT_OPENCODE_PROVIDER = "opencode"
+DEFAULT_OPENCODE_MODEL = "big-pickle"
+
+# An exact version: npx resolves @latest on every run, so any new publish would reach users unreviewed.
+PLAYWRIGHT_MCP_PACKAGE = "rae-playwright-mcp@0.0.9"
+
+DEFAULT_CONFIG: dict[str, Any] = {
+    "agent_provider": "chrome-mcp",  # "chrome-mcp" | "auto" (Playwright MCP) | "agent-browser"
+    "agent_browser_notes": "",  # extra instructions merged into agent-browser prompt / RAE_AGENT_BROWSER_NOTES env
+    "agent_browser_npx_package": "agent-browser@0",
+    "claude_code_model": "claude-sonnet-4-6",
+    # Claude Code setting layers ("user", "project", "local") loaded into Claude SDK sessions.
+    # [] isolates the agent from the user's own CLAUDE.md, hooks, plugins and MCP servers.
+    "claude_setting_sources": [],
+    # Effort for Claude agent, engineer and collector sessions: "low" | "medium" | "high" | "xhigh" | "max".
+    # None keeps each model's default (Opus 5.5 and Haiku 5.5 default to "medium", the others to "high").
+    "claude_effort": None,
+    "collector_model": "claude-sonnet-4-6",  # Model for collector mode
+    "cursor_model": "composer-2.5",  # Model id for Cursor SDK (see Cursor.models.list())
+    # When True, local agents load broader Cursor setting layers (plugins/team) so WebFetch/WebSearch
+    # and other IDE tools match Cursor desktop behavior. Set False for minimal "project+user" only.
+    "cursor_web_search": True,
+    # Optional override: list of setting source ids, e.g. ["project","user","all"]. None uses cursor_web_search.
+    "cursor_setting_sources": None,
+    "copilot_model": "gpt-5",  # Model for Copilot SDK sessions
+    "opencode_model": DEFAULT_OPENCODE_MODEL,
+    "opencode_provider": DEFAULT_OPENCODE_PROVIDER,
+    "opencode_auto_start": True,
+    "opencode_base_url": "http://127.0.0.1:4096",
+    "opencode_npx_package": "opencode-ai@latest",
+    "ollama_auto_start": True,
+    "ollama_base_url": "http://127.0.0.1:11434",
+    "llamacpp_base_url": "http://127.0.0.1:8080",
+    "output_dir": None,  # None means use ~/.reverse-api/runs
+    "output_language": "python",  # "python", "javascript", "typescript", "go", "java", "csharp", "php", "ruby", "c", or "powershell"
+    "real_time_sync": True,  # Enable real-time file sync during engineering
+    "sdk": "claude",  # "claude", "opencode", "copilot", or "cursor"
+    # GUI / first-run wizard: True after the user finishes desktop or CLI onboarding.
+    "onboarding_complete": False,
+}
+
+
+class ConfigManager:
+    """Handles user settings and persistence."""
+
+    def __init__(self, config_path: Path) -> None:
+        self.config_path = config_path
+        self.config = copy.deepcopy(DEFAULT_CONFIG)  # list defaults must not be shared between instances
+        self.load()
+
+    def load(self) -> None:
+        """Load configuration from disk."""
+        if self.config_path.exists():
+            try:
+                with open(self.config_path, encoding="utf-8-sig") as f:
+                    user_config = json.load(f)
+
+                    # Backward compatibility: migrate old config keys
+                    # Migrate "model" -> "claude_code_model"
+                    if "model" in user_config and "claude_code_model" not in user_config:
+                        user_config["claude_code_model"] = user_config["model"]
+
+                    # Reset removed agent providers to default
+                    if user_config.get("agent_provider") in ("browser-use", "stagehand"):
+                        user_config["agent_provider"] = "auto"
+
+                    # Only keep valid keys
+                    valid_config = {k: v for k, v in user_config.items() if k in self.config}
+                    self.config.update(valid_config)
+            except (json.JSONDecodeError, UnicodeError, OSError):
+                # Fallback to defaults if file is corrupted
+                pass
+
+    def save(self) -> None:
+        """Save configuration to disk."""
+        self.config_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.config_path, "w", encoding="utf-8") as f:
+            json.dump(self.config, f, indent=4)
+
+    def get(self, key: str, default: Any = None) -> Any:
+        """Get a configuration value."""
+        return self.config.get(key, default)
+
+    def set(self, key: str, value: Any) -> None:
+        """Set a configuration value and save."""
+        self.config[key] = value
+        self.save()
+
+    def update(self, settings: dict[str, Any]) -> None:
+        """Update multiple settings and save."""
+        self.config.update(settings)
+        self.save()

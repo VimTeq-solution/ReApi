@@ -1,0 +1,1 @@
+"""Vision / Stage Shell tests."""
