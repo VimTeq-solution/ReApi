@@ -79,6 +79,32 @@ fn repo_root() -> Option<std::path::PathBuf> {
     }
 }
 
+fn bundled_tools_dir() -> Option<std::path::PathBuf> {
+    let exe_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let mut dir = exe_dir;
+    for _ in 0..6 {
+        let tools = dir.join("resources").join("tools");
+        if tools.join("uv").join("uv.exe").is_file() || tools.join("node").join("node.exe").is_file() {
+            return Some(tools);
+        }
+        let sibling = dir.join("tools");
+        if sibling.join("uv").join("uv.exe").is_file() || sibling.join("node").join("node.exe").is_file() {
+            return Some(sibling);
+        }
+        if !dir.pop() {
+            break;
+        }
+    }
+    let staged = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("resources")
+        .join("tools");
+    if staged.join("uv").join("uv.exe").is_file() || staged.join("node").join("node.exe").is_file() {
+        Some(staged)
+    } else {
+        None
+    }
+}
+
 /// Elevated Windows processes often lose the user PATH (where `uv` usually lives).
 fn refresh_path_from_user_env() {
     #[cfg(target_os = "windows")]
@@ -102,8 +128,46 @@ fn refresh_path_from_user_env() {
     }
 }
 
+/// Prefer tools shipped inside the installer (`resources/tools/{uv,node}`).
+fn prepend_bundled_tools_to_path() {
+    let Some(tools) = bundled_tools_dir() else {
+        return;
+    };
+    let mut prefix: Vec<std::path::PathBuf> = Vec::new();
+    let uv_dir = tools.join("uv");
+    let node_dir = tools.join("node");
+    if uv_dir.join("uv.exe").is_file() || uv_dir.join("uv").is_file() {
+        prefix.push(uv_dir);
+    }
+    if node_dir.join("node.exe").is_file() || node_dir.join("node").is_file() {
+        prefix.push(node_dir);
+    }
+    if prefix.is_empty() {
+        return;
+    }
+    let existing = std::env::var_os("PATH").unwrap_or_default();
+    let mut parts: Vec<std::path::PathBuf> = prefix;
+    parts.extend(std::env::split_paths(&existing));
+    let joined = std::env::join_paths(parts).unwrap_or_else(|_| existing);
+    // SAFETY: called once at startup before spawning child processes.
+    unsafe { std::env::set_var("PATH", joined) };
+}
+
 fn find_uv() -> Result<std::path::PathBuf, String> {
     refresh_path_from_user_env();
+    prepend_bundled_tools_to_path();
+
+    if let Some(tools) = bundled_tools_dir() {
+        let bundled = tools.join("uv").join("uv.exe");
+        if bundled.is_file() {
+            return Ok(bundled);
+        }
+        let bundled_unix = tools.join("uv").join("uv");
+        if bundled_unix.is_file() {
+            return Ok(bundled_unix);
+        }
+    }
+
     if let Ok(path_os) = std::env::var("PATH") {
         for dir in std::env::split_paths(&path_os) {
             for name in ["uv.exe", "uv"] {
@@ -132,7 +196,7 @@ fn find_uv() -> Result<std::path::PathBuf, String> {
             }
         }
     }
-    Err("could not find uv on PATH (needed to launch reverse-api-engineer)".into())
+    Err("could not find uv (installer should ship resources/tools/uv; or install uv from https://docs.astral.sh/uv/)".into())
 }
 
 fn run_uv_rae(args: &[&str], extra_env: &[(&str, &str)]) -> Result<String, String> {
@@ -578,6 +642,7 @@ pub fn run() {
         .manage(state)
         .setup(|app| {
             refresh_path_from_user_env();
+            prepend_bundled_tools_to_path();
             if let Some(win) = app.get_webview_window("main") {
                 let _ = win.set_theme(Some(Theme::Dark));
                 let _ = win.maximize();

@@ -12,6 +12,8 @@ dist
 dist-ssr
 *.local
 src-tauri/resources/rae/
+src-tauri/resources/tools/
+.tool-cache/
 src-tauri/target/
 
 # Editor directories and files

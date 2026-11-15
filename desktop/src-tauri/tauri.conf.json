@@ -39,12 +39,14 @@
       "icons/icon.ico"
     ],
     "resources": [
-      "resources/rae/**/*"
+      "resources/rae/**/*",
+      "resources/tools/**/*"
     ],
     "windows": {
       "nsis": {
         "installMode": "both",
-        "displayLanguageSelector": false
+        "displayLanguageSelector": false,
+        "installerHooks": "./windows/hooks.nsh"
       }
     }
   }

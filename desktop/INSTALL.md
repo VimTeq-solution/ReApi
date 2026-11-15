@@ -1,19 +1,22 @@
 # rae desktop — install
 
-## What you get
+## What the setup.exe installs
 
-The Windows NSIS installer (`rae_0.1.0_x64-setup.exe`) installs:
+The Windows NSIS installer (`rae_*_x64-setup.exe`) installs:
 
 - the **rae** desktop UI
-- a bundled copy of the **reverse-api-engineer** Python package (under the app `resources/rae` folder)
+- the **reverse-api-engineer** Python package (`resources/rae`)
+- portable **uv** (`resources/tools/uv`)
+- portable **Node.js LTS** with `npx` (`resources/tools/node`)
+- user **PATH** entries for those tools (so shells and doctor checks find them)
 
-## Requirements on each PC
+No separate uv / Node install is required on target PCs.
 
-1. **[uv](https://docs.astral.sh/uv/getting-started/installation/)** — used to run the Python engine  
-2. **[Node.js LTS](https://nodejs.org/)** (includes `npx`) — needed for browser / OpenCode tooling  
-3. Optional: **Ollama** or **llama.cpp** if you use local models  
+## After install
 
-After install, open **rae** from the Start menu. First launch may take a minute while `uv` syncs dependencies.
+1. Open **rae** from the Start menu  
+2. First launch may take a minute while `uv` syncs Python dependencies  
+3. Optional: install **Ollama** or **llama.cpp** only if you want local models  
 
 ## Build the installer (developers)
 
@@ -22,6 +25,8 @@ cd desktop
 npm install
 npm run dist
 ```
+
+First build downloads uv + Node.js LTS into `desktop/.tool-cache/` (cached for later builds).
 
 Installer output:
 
